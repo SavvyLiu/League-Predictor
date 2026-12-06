@@ -62,10 +62,11 @@ for key, row in m.iterrows():
     else:
         label, mode = labels[key], "--"
     rows.append([label, mode, pct(row.accuracy), f"{row.log_loss:.4f}", f"{row.brier:.4f}",
-                 f"{row.aurc:.4f}", pct(row.accuracy_25), f"{row.threshold_calls}/1482",
-                 f"{row.threshold_correct}/{row.threshold_calls}" if row.threshold_calls else "--"])
+                 f"{row.aurc:.4f}", pct(row.accuracy_25), f"{int(row.threshold_calls)}/1482",
+                 f"{int(row.threshold_correct)}/{int(row.threshold_calls)} ({row.threshold_accuracy * 100:.1f}\\%)"
+                 if row.threshold_calls else "--"])
 table("models", "llrrrrrrr", ["Model", "Map", "Acc.", "Log loss", "Brier", "AURC",
-                             r"Acc. at 25\%", "Threshold calls", "Correct / calls"], rows)
+                             r"Acc. at 25\%", "Threshold calls", "Correct / calls (acc.)"], rows)
 
 abl = pd.read_csv(OUT / "diagnostics" / "ablation.csv")
 names = {"core_objectives": "Core + objectives", "vision_raw": "+ raw vision", "vision_clip": "+ clipped vision",
@@ -101,6 +102,16 @@ for key, title in case_titles.items():
 table("cases", "lrrrrrlll", ["Case", "Game ID", "Gold diff.", "XP diff.", "Kills", "$p_B$", "Gold",
                             "LR", "Won"], rows)
 
+preds = pd.read_csv(TEST / "predictions.csv")
+g_only = preds[preds.gold_call_25 & ~preds.fixed_lr_call_25]
+m_only = preds[preds.fixed_lr_call_25 & ~preds.gold_call_25]
+g_sign = g_only.gold_diff.apply(lambda v: 1 if v > 0 else (-1 if v < 0 else 0))
+m_sign = m_only.gold_diff.apply(lambda v: 1 if v > 0 else (-1 if v < 0 else 0))
+g_xp = (g_only.xp_diff * g_sign)
+m_xp = (m_only.xp_diff * m_sign)
+g_dr = (g_only.blueDragons - g_only.redDragons) * g_sign
+m_dr = (m_only.blueDragons - m_only.redDragons) * m_sign
+
 primary = intervals["accuracy_25"]
 aurc = intervals["aurc"]
 macros = {
@@ -115,6 +126,12 @@ macros = {
     "CallThreshold": f"{proto['threshold']:.5f}",
     "GoldCorr": f"{audit['gold_diff_share_correlation']:.4f}",
     "ReviewCommit": get_json(TEST / "run_complete.json")["frozen_commit"][:7],
+    "GoldOnlyMeanGold": f"{g_only.gold_diff.abs().mean():,.0f}",
+    "GoldOnlyMeanXP": f"{g_xp.mean():+,.0f}",
+    "GoldOnlyDragonOpp": f"{int((g_dr < 0).sum())}",
+    "ModelOnlyMeanGold": f"{m_only.gold_diff.abs().mean():,.0f}",
+    "ModelOnlyMeanXP": f"{m_xp.mean():+,.0f}",
+    "ModelOnlyDragonAhead": f"{int((m_dr > 0).sum())}",
 }
 (TARGET / "values.tex").write_text(
     "\n".join(f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in macros.items()) + "\n", encoding="utf-8")
