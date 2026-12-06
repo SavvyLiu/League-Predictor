@@ -1,0 +1,200 @@
+\documentclass[11pt]{article}
+\usepackage{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{float}
+\input{../../tmp/pdfs/final-project/values.tex}
+
+\title{Which Ten-Minute Gold Leads Hold Up?\\Selective Win Prediction in League of Legends}
+\author{Krish Panchal, Savvy Liu, Peter Li \\
+\texttt{\{panchk5,liu1693,li227\}@mcmaster.ca} \\
+CS/SE 4AL3, Group 27}
+
+\begin{document}
+\maketitle
+\pagestyle{plain}
+\thispagestyle{plain}
+
+\begin{abstract}
+We ask whether ten-minute scoreboard context helps identify which League of Legends matches can be called reliably. On 1,482 reserved matches, a fixed logistic model was correct on 345 of its 371 most confident calls, compared with 340 of 371 for a rule that called the largest gold leads. The difference was \PrimaryDiff{} percentage points (95\% paired interval \PrimaryLo{} to \PrimaryHi{}). Swapping the two rules' ranking and winner decisions showed that the extra correct calls came entirely from choosing different matches. At full coverage, the logistic model made one fewer correct call than gold. We also compare logistic regression, random forest, gradient boosting, and a feed-forward network before and after probability calibration. Their full-coverage results were close, and calibration mainly changed how many matches passed a fixed confidence threshold.
+\end{abstract}
+
+\section{Introduction}
+In League of Legends, the team with more gold at ten minutes is often ahead in a meaningful way. Gold buys items, and accumulating it generally reflects objectives, combat and farming that have already gone well. Still, a gold lead can coexist with an experience deficit, and two leads of the same size can tell different stories. The practical question is whether we can recognize when a lead is dependable using only information available at that checkpoint.
+
+A usual classifier makes a prediction for every match. This is useful for measuring overall accuracy, but it does not distinguish a model that knows when its evidence is weak from one that confidently guesses. Suppose an observer wants to make a public prediction in only a quarter of the games. A model can help in two ways. It might identify different games worth calling, or it might choose a different winner in games already worth calling. Those are different behaviors. A small change in overall accuracy could hide the first, and a confidence ranking alone does not tell us which mechanism produced a gain.
+
+We test those mechanisms by crossing two ways to select matches with two ways to pick a winner. The gold rule selects by absolute gold lead and predicts the leader. The fixed logistic model ranks by its predicted winner's probability and picks its own winner. Combining one part from each rule lets us ask whether scoreboard context mainly improves selection or changes winners. The fixed logistic comparison is the anchor because it carries forward a model from the progress report without selecting a different main result after seeing the test set.
+
+Our secondary question is whether a different model family puts the same scoreboard information to better use, and whether a probability adjustment changes when we should trust its calls. We compare the four families using the same inputs and match allocation. We distinguish an equal number of calls, which requires a ranked batch of matches, from a fixed confidence requirement that can be applied to a single match. That distinction matters even if the two versions of a model order the matches identically.
+
+\subsection{Related work}
+\citet{junior2023} compare multiple prediction methods at several points in League matches, including logistic regression and gradient boosting. Their setup supports comparing linear and nonlinear methods here, but their checkpoints depend on overall match duration. Our fixed ten-minute observation and their relative-time checkpoint describe different information. We therefore use their approach to motivate a comparator and use our own same-split measurements to compare scores.
+
+\citet{kim2020} examine confidence calibration for MOBA winner prediction. Their work motivates treating a confidence score as a quantity to evaluate in its own right. An accurate prediction can still have misleading confidence. \citet{niculescu2005} also show why classifiers with similar hard predictions can differ in probability quality. We use log loss, Brier score and reliability plots for that reason. Following \citet{guo2017}, we test temperature scaling for scores from a neural network, and also apply it to logistic regression as a direct way to vary the scale while preserving the decision boundary.
+
+The risk-versus-coverage framework comes from selective prediction \citep{geifman2017}. It makes the price of withholding predictions explicit: accepting fewer games should buy greater reliability if the ranking is useful. Our evaluation reports observed held-out performance; it does not provide a high-probability guarantee that a chosen threshold will meet a future error target. We also summarize the curve with AURC, the area under the risk-coverage curve. Its population interpretation as a reweighting of prediction risk \citep{zhou2025} helps explain why performance near the front of the confidence ranking can matter even when the full-coverage score barely changes.
+
+Two other League studies clarify what is missing from our input. \citet{silva2018} use recurrent networks with information that changes over time in competitive matches. We only observe a single snapshot, so a recurrent model has no sequence to learn here. \citet{do2021} study player and champion experience before play begins. That kind of metadata could help compare teams with similar scoreboards, but it is absent from the supplied CSV. These studies are useful when asking what features might explain remaining errors. Their accuracy numbers are not results on our task.
+
+\section{Dataset}
+We use the first version of Yi Lan Ma's \emph{League of Legends Diamond Ranked Games (10 min)} dataset \citep{ma2020}. According to the publisher, it consists of high-level ranked solo-queue games collected from Riot's API. The CSV does not include player ranks, patch IDs, timestamps, region or the underlying response records, so we cannot independently verify that description or separate the data chronologically. The included file has 9,879 distinct match IDs, 38 original scoreboard fields and a binary outcome in addition to the ID. Blue won 4,930 matches and red won 4,949. Labels were provided with the data, so this project did not annotate matches.
+
+We kept the existing stratified seed-42 allocation: 6,915 training, 1,482 validation and 1,482 reserved test matches. Each ID is assigned once. Training is used to fit models, preprocessing and calibrators. The validation split provides the pilot, the threshold and an end-to-end rehearsal. Test outcomes are used after the evaluation is frozen. The experiment checks the CSV and split file against their recorded SHA-256 hashes, matches the exact IDs at each stage, and reconstructs the gold and experience differences before scoring. Match IDs are used for joins and deterministic ranking ties. They are excluded from all fitted models.
+
+The progress-report audit found no missing cells or duplicate match IDs. Several apparent predictors carry redundant information. For example, blue kills equal red deaths, and gold per minute at a common ten-minute checkpoint is total gold divided by ten. Some extreme vision counts remain hard to interpret. On training data, the maximum wards placed is 250 for blue and 268 for red, and 777 matches have more than 50 on at least one side. The CSV has no event log to tell us whether those values represent valid behavior or a collection artifact. A large value is a reason to check sensitivity, not enough evidence to remove that match. We keep all rows and report the vision check with the feature comparisons.
+
+We did not augment the matches. Unlike a rotated photograph that still depicts the same object, a modified scoreboard does not have a known unchanged winner. Independently perturbing gold, experience, kills and objectives can also break constraints that arise because these events happened in the same match. Synthetic oversampling would address class scarcity, which is not a problem in this nearly balanced dataset. Retaining the observed rows makes it possible to trace a result back to a real recorded match.
+
+\section{Features and inputs}
+The main feature vector has nine blue-minus-red differences. The seven core inputs are total gold, total experience, average level, lane minions, jungle minions, kills and assists. We add dragons and Rift Heralds as two early objectives. Taking blue minus red expresses which side is ahead on a common scale. It also removes absolute state: a two-thousand-gold advantage can have a different meaning when both teams have accumulated an unusually large amount. Using the same differences in all four families lets us attribute differences between their results to the fitted methods and settings, rather than to giving one method a richer scoreboard.
+
+We recomputed each feature from the two side totals. The linear and neural models use z-scores based on their own fitting rows. Each column's mean is subtracted and its standard deviation is used as the scale. This keeps gold and experience from dominating the penalty merely because they have larger numerical units. The tree ensembles use unscaled values, since their split rules compare ordered values against thresholds. Within cross-validation, transformations are fitted anew using each fold's fitting rows.
+
+We ran a compact feature sensitivity check before test access. Table~\ref{tab:ablation} compares fixed logistic variants using training cross-validation and validation. Adding raw vision or clipping each vision difference at the 99th percentile of its absolute training values did not improve validation log loss. Replacing each difference with its signed log gave a tiny gain in validation log loss, from 0.5397 to 0.5396, while validation accuracy moved from 72.27\% to 72.06\%. Its cross-validation loss was also slightly worse. Those results give little reason to include the questionable counts in the main feature set. They do not show that vision is unimportant in League; an accurate event-level measure could behave differently.
+
+For economy representation, we added combined gold or blue's share of combined gold, one at a time. Combined gold averages about 32,988 with a population standard deviation of about 1,778 in training. Blue's gold share correlates \GoldCorr{} with gold difference. Since the denominator varies much less than the lead, it is unsurprising that the ratio mostly repeats the lead. The share variant lowered cross-validation log loss by roughly 0.0003 but raised validation log loss slightly. Adding tower and first-blood differences together lowered validation log loss from 0.5397 to 0.5381 and lowered accuracy from 72.27\% to 71.73\%. These screening comparisons are descriptive, and their different metrics do not justify swapping out the fixed main inputs. No feature-screening variant was evaluated on test.
+
+\section{Implementation}
+\subsection{Models and controls}
+The reference is the progress-report L2 logistic regression with \(C=1\), an L-BFGS solver, and train-fitted standardization. Larger values of \(C\) weaken the penalty on the coefficients. The fitted linear score is a weighted sum of standardized differences plus an intercept; the sigmoid maps it to a blue-win probability. This representation gives a direct way to compute which inputs moved an individual prediction. We also fit a model using gold alone, with the same scaling and optimizer. It separates the effect of adding scoreboard information from the effect of expressing gold as a fitted probability. The raw gold rule ranks by absolute gold lead and calls the leader, defaulting to red at an exact tie. A constant probability equal to training's blue-win rate provides a reference for probability error; its hard pick corresponds to the training majority.
+
+We fit four tuned families to the same features. Logistic regression tests whether the initial choice of regularization materially limited the earlier model. Random forest averages probabilities across 160 trees trained on bootstrap samples \citep{breiman2001}. It can learn threshold effects, such as a lead meaning something different when XP favors the opponent. We compare two depth and minimum-leaf-size pairs and two feature-subsampling settings. Histogram gradient boosting adds a sequence of small trees to improve the probability objective. We compare maximum leaf counts of 7 and 15 and learning rates of 0.03 and 0.08, with 150 iterations, positive L2 regularization and a minimum of 30 rows per leaf.
+
+The feed-forward neural model takes the nine standardized values through hidden layers of widths 32 and 16 with ReLU. It outputs one logit for blue winning and trains with binary cross-entropy on logits. AdamW updates the model in batches of 256 for 40 epochs. The four candidates cross dropout of 0 or 0.15 with weight decay of \(10^{-4}\) or \(10^{-2}\). We use a fixed epoch budget and seed. The MLP can combine features nonlinearly while staying small enough to train repeatedly on one CPU. No network architecture is assigned an input unavailable to the other families.
+
+The final configuration for each family minimizes mean log loss across five stratified training folds. Log loss is a natural tuning criterion for probability scores and uses all training rows for evaluation across the folds. It also avoids selecting a different hyperparameter for every reported coverage. The selected settings were \(C=10\) for logistic regression; depth six, minimum leaf size 20 and square-root feature subsampling for the forest; seven leaves and learning rate 0.03 for boosting; and dropout 0.15 with weight decay 0.01 for the MLP. Candidate scores and the selected settings are saved. This grid is small and intentional. A close result concerns these tested versions, not the best possible model in each family.
+
+\subsection{Probability calibration}
+A model that assigns 0.85 to blue should, over comparable examples with that score, be right about 85\% of the time when it predicts blue. Calibration is about this agreement between scores and outcome frequencies. A model can put its correct calls near the top of a ranking and still systematically understate or overstate their chances of success. This matters because a rule that calls a match above a fixed confidence value will behave differently when a probability scale changes.
+
+We produced one out-of-fold score for every training match. For each of the same five outer folds, settings were selected by three-fold CV on the other four folds. A model was then fitted on those rows and used to score the outer fold. No outcome used to fit the probability map had been seen by the model that produced its score. These scores are only inputs for calibrator fitting; model-family results are evaluated separately. The final base models are fitted on all training rows using the settings selected by five-fold CV.
+
+For logistic regression and the MLP, we scale the logit by a positive factor fitted by minimizing log loss on the out-of-fold scores. This changes how far a probability lies from 0.5. It preserves which side of 0.5 the probability is on and the ordering by distance from 0.5, so equal-coverage decisions should be the same. For the forest and boosting, we fit a sigmoid with a slope and intercept. The forest's averaged probabilities are converted to logits after clipping to avoid infinities. An intercept need not preserve the 0.5 crossing or the ranking by predicted-winner confidence, so we explicitly compare raw and calibrated picks and ranks. Probability calibration is estimated from training data and could worsen held-out probability scores if the learned adjustment does not carry over.
+
+\section{Evaluation}
+\subsection{Selection, picks and uncertainty}
+Coverage is the fraction of matches the rule calls. Risk is its fraction of incorrect calls, conditional on calling. At an equal coverage of \(c\), each ranking takes the first \(\lceil cn\rceil\) rows sorted by decreasing score, then by ascending match ID to break ties. Gold ranks by the magnitude of the lead. The logistic model uses \( \max(p_B,1-p_B) \), where \(p_B\) is its blue-win probability. Gold picks the leader; the model picks blue at \(p_B\geq 0.5\). Crossing the rankings with the two picks produces four sets of results. With a common ranking, the picks are compared on exactly the same matches. With a common pick, the number of correct calls shows what changes when the rules choose different matches.
+
+The main contrast is complete fixed logistic minus complete raw gold at about 25\% coverage. We chose this operating point after observing a positive validation pilot, so the pilot number is exploratory. We recorded the rule, exact split, fitted settings, software versions and artifact hashes in Git before evaluating the reserved test set once (commit \texttt{\ReviewCommit}). We also show 50\% and 100\% coverage and the full curve. Empirical AURC averages the error over every ranked prefix, including the shortest prefixes. It summarizes the whole curve, but it reflects both the winner picks and how correctly the model orders them. It does not isolate ranking unless the winner rule is held fixed. The curve in Figure~\ref{fig:risk} starts at 2\% for readability; the reported AURC uses all prefixes.
+
+We report paired percentile intervals from 2,000 resamples of whole test rows. In every draw, both rankings are rebuilt using the same sampled matches and each calls the required number. This keeps the two methods paired even if their selected sets differ. It also accounts for a different cutoff within the resampled rows. The intervals are conditional on trained models and assume the recorded rows are independent. Repeated players could make that assumption imperfect, and without identifiers we cannot check it. The intervals do not cover variability from refitting on another dataset or from moving to another patch. Only the quarter-coverage contrast was primary; other intervals provide context.
+
+At the fixed-threshold operating point, we use the confidence of the 371st fixed-logistic validation call, \CallThreshold{}, and keep that exact numeric threshold for every raw and calibrated version. A match can then be accepted independently without knowing what other matches appear in the batch. We report the count and the accuracy of those calls together. For example, a larger accuracy among accepted calls can simply reflect accepting fewer matches. Full-coverage accuracy and probability metrics give a separate view. Log loss penalizes putting very little probability on the observed winner, and Brier score measures squared probability error. Reliability plots in Figure~\ref{fig:cal} group predicted blue-win probabilities into ten bins; empty bins are left out and small bins deserve little weight.
+
+\subsection{Held-out results}
+At the primary operating point (Table~\ref{tab:swaps}), raw gold got 340 of 371 right and fixed logistic got 345 of 371. The gain from \GoldQuarter{} to \ModelQuarter{} is \PrimaryDiff{} percentage points, with a paired interval from \PrimaryLo{} to \PrimaryHi{}. The point estimate favors the model, but the interval includes zero. The validation gain was 13 correct calls on the same number of games, compared with five on test. The fixed model therefore shows a smaller advantage at the chosen checkpoint on these unseen matches, and the experiment does not establish how large a benefit to expect from a new sample.
+
+The decision swap is more revealing than the difference alone. Changing the pick on either selected set had no effect at quarter coverage because the two rules agreed on every selected winner. Changing the ranking with gold picks held fixed moved the count from 340 to 345. At half coverage, it moved the count from 630 to 642, again with no pick change within either selected set. The held-out half-coverage difference was +1.62 percentage points, with its interval touching zero. At full coverage, gold scored 1,085 correct and fixed logistic scored 1,084. That is the point where ranking stops affecting which games are called, and it shows why a full-coverage scoreboard would miss the selection result.
+
+The complete logistic rule's across-coverage error was also lower: AURC 0.1376 against 0.1465 for raw gold, a difference of \AURCDiff{} with a paired interval of \AURCLo{} to \AURCHi{}. This is a secondary summary of the same fixed comparison. With gold picks held constant, adopting the model ranking alone lowers AURC from 0.1465 to 0.1382. Thus the curve supports the interpretation that the useful change is often which games move earlier in the queue. It does not turn the interval at exactly 25\% coverage into a clear improvement. The gold-only fitted model has AURC 0.1465 and a slightly higher full-coverage accuracy than fixed logistic; merely turning gold into a probability did not reproduce the ranking gain.
+
+The four tuned families are close in full-coverage accuracy (Table~\ref{tab:models}). The MLP led that column at 73.75\%, compared with 73.14\% for tuned logistic, 73.08\% for the forest and 72.87\% for boosting. The MLP also has the largest observed correct-call rate at 25\% among those four, at 93.80\%. Tuned logistic leads the raw families on log loss (0.5172) and is narrowly ahead on AURC (0.1376). Its result is almost identical to the fixed logistic reference. None of these ranks was a criterion for replacing the primary model. The models trade places across metrics, the differences are small, and we did not run confirmatory pairwise tests for each row of the table.
+
+Post-hoc calibration changed probability loss little on test. It slightly improved log loss for the forest and boosting and slightly worsened it for tuned logistic and the MLP. The two temperature-scaled versions preserved the full and equal-coverage predictions. At the common threshold, boosted calls rose from 267 to 288 and correct calls from 254 to 274. Its accuracy among calls stayed about 95.1\%, so in this sample the adjustment allowed more calls without a visible change in their error fraction. The MLP moved the other way: 331 raw calls became 317, while correct calls went from 311 to 300. Accuracy among calls rose, but it came with fewer correct calls overall. These comparisons illustrate why raw versus calibrated performance has to include coverage, and why a useful change at a fixed boundary need not show up in the risk-coverage curve.
+
+\section{Progress}
+The progress report compared differences and initial model families, retained all data rows, and reserved the test set. Fixed logistic regression with objectives had led validation accuracy at 72.27\%. The initial forests did not clearly improve on it. The final work follows through on training-only tuning, a vision-quality check, feature representation, calibration, and more detailed error analysis. The final forecast still uses the same verified Kaggle CSV and split. The historical progress runs remain available separately so their original validation scores can be reproduced.
+
+The project proposal considered collecting a fresh dataset rich enough to include champions or item events. An early feasibility pilot showed the collection workflow could be investigated, but that is a different data source and would require compatible outcomes, checkpoint extraction, provenance checks and a new evaluation. We shifted the final report toward a question the approved snapshot can actually answer: when the same model and a simple gold rule disagree about whether to call a match, which choices help? That shift gave us a trained baseline, a held-out comparison and observable cases without claiming that one match snapshot can describe the full interaction of teams and patches.
+
+The later work also made an explicit distinction between accuracy and confidence. The progress report used reliability plots as a diagnostic without adjusting predictions. Here we fit maps from training folds and measure how a frozen threshold changes the number of calls. This is a concrete extension with the same inputs and evaluation split. We use a neural model as a controlled comparison, rather than changing the problem to make a particular architecture applicable. The data-augmentation explanation and contribution statement address the progress-report feedback directly.
+
+\section{Error analysis}
+\subsection{Which leads are fragile?}
+We use training-set quartiles of the absolute gold lead to define bands with internal boundaries of 758, 1,563 and 2,741 gold. Exact gold ties are counted separately. In each nonzero band, we ask whether the gold leader also leads in XP. This holds the lead magnitude roughly fixed while distinguishing scoreboards in which two important signals agree from those in which they conflict. It does not make matches otherwise identical. Table~\ref{tab:bands} gives the counts so a rate in a sparse band is not mistaken for reliable evidence.
+
+For the smallest band, aligning XP and gold gives the gold rule 136 correct out of 232 (58.6\%). When XP favors the other team, gold gets 79 of 151 right (52.3\%). The gap goes the expected way for that band. In the next band, the contrast is smaller: 189 of 283 for agreement and 36 of 57 for disagreement. Only 13 matches oppose in the third band and just one in the largest. We cannot use those examples to infer that the effect grows or shrinks with lead size. Over all 222 test matches with opposed gold and XP, the gold and fixed logistic rules each get 123 right. The same total does not mean they always choose the same winner; improvements and regressions can cancel. XP disagreement is useful for spotting ambiguity, but the results do not support a blanket rule to switch to the XP leader.
+
+Among the top 371 calls, 316 matches were common to both rankings and 55 were unique to each. Both rules got 295 of the common ones right. Gold got 45 of its 55 unique calls right, while fixed logistic got 50 of its 55 right. This explains the five extra successes without relying on aggregates alone. It also reveals the trade: the model gave up some correct gold calls to include games that were more reliable on balance. Choosing different matches is helpful only if the newly accepted matches compensate for the accepted matches it leaves behind.
+
+\subsection{What moved the score?}
+For the individual examples in Table~\ref{tab:cases}, we compute each logistic contribution as the standardized feature value times its fitted coefficient. Summing those terms and the intercept reproduces the pre-sigmoid score. A positive contribution moves the score toward blue and a negative one toward red. The signs are conditional on correlated features in this fit. They describe the model's calculation and cannot tell us what would happen if one team gained a dragon while everything else stayed fixed.
+
+One gold-only mistake was match \texttt{4458921343}. Blue led by 3,422 gold and 2,271 XP and had nine kills to red's two. Fixed logistic still favored blue, but its estimated probability, 0.839, was below the validation threshold used for single matches and outside its quarter-coverage calls. Gold and experience added about 1.73 and 0.56 to the logit, while the dragon difference contributed about -0.32 because red had taken a dragon and blue had not. Red ultimately won. The model reduced its confidence enough to pass over this game; it did not predict the upset.
+
+The reverse selection occurred in match \texttt{4516262815}. Red's 2,601 gold lead was too small for the gold top quarter, but red was also ahead by 3,694 XP and had both a dragon and a Herald to blue's none. Gold, experience and dragons contributed about -1.31, -0.87 and -0.32 to the blue logit. The model gave blue a probability of 0.090 and correctly called red. Here the model chose a game with mutually reinforcing signals while leaving the gold leader's identity intact.
+
+Agreement is not protection from all errors. In match \texttt{4499239181}, red led by 5,976 gold and 4,619 XP and had 14 kills to blue's four. The model called red at about 97.7\% confidence and both rules were wrong. Gold and XP contributed about -3.02 and -1.09 to blue's logit. Those values help explain why the wrong prediction was confident under the model. The observation ends at ten minutes, so it does not establish when the lead disappeared, whether draft differences mattered, or which later decisions caused the reversal.
+
+\subsection{Winner overrides and shared errors}
+There are no winner overrides to illustrate inside either top quarter. At full coverage the fixed model changed the winner on 133 games; it was right on 66, while gold was right on 67. One correct override was match \texttt{4514051378}, where red was ahead by only 76 gold, but blue led by 1,386 XP and had an extra dragon. Experience and the dragon together added roughly 0.70 to the blue logit and the model called blue correctly. Match \texttt{4487946743} was a similar situation with a different finish. Red led by 105 gold, blue led by 1,881 XP and had the extra dragon, and the model increased blue to 0.664. Red won. This pair shows how the same direction of context can justify a model decision without being a reliable rule for every close game. The outcome comparison over all overrides is more informative than either selected example by itself.
+
+The learned families also share many errors. Fixed logistic missed 398 test matches and the MLP missed 389. They shared 365 misses, so the MLP fixed 33 of the logistic misses but introduced 24 others. Fixed logistic and boosting shared 382 errors, out of 398 for logistic and 402 for boosting. This makes the small overall differences more understandable. The models sometimes disagree, yet much of the difficulty remains common to the nine inputs. The observed overlap does not prove that the other matches are impossible to predict or that combining model outputs would improve them.
+
+\subsection{What would help next?}
+An intermediate game timeline would make it possible to test whether the trajectory of a lead matters, such as distinguishing a lead that is still growing from an equally large lead that is narrowing. A time-respecting training and test split would help evaluate patch drift. Champion and draft data could add information when similar early scores imply different later strengths. These extensions would need verified data aligned to the same checkpoint. They are more directly tied to the observed errors than making the current scoreboards synthetic or adding layers with no new information. This test concerns unseen rows from one historical dataset. It does not establish performance on current patches or unobserved formats.
+
+\section{Team contributions and AI use}
+Krish Panchal, Savvy Liu and Peter Li contributed to the proposal. Savvy implemented the progress experiments and final study, ran the validation and frozen test checks, and prepared the report with AI assistance. Peter and Krish reviewed and approved the progress-report work and the final project plan. Final experiments were run on one computer. The plan approval and prior review are separate from authorship of the experiment code.
+
+We used OpenAI Codex for implementation, validation checks, planning, interpretation and report drafting. We also considered a separate AI review of the plan. The progress report recorded 23 Codex queries. Five additional visible Codex prompts covered the final plan review, model scope, team review, implementation plan and execution. At the course proxy of 4.32 g CO$_2$ per query, these 28 tracked prompts correspond to about 121 g CO$_2$ (0.121 kg), including 21.6 g for the visible final-stage prompts. This estimate covers the tracked Codex activity; the generation behind the separately supplied review is not observable in that count. Hosted inference hardware, region and time were unavailable. Local training runtime is recorded separately and is not used as a substitute for hosted inference emissions.
+
+\section{Conclusion}
+The test results support a distinction between choosing a match to call and choosing its winner. The fixed logistic model had a modest quarter-coverage advantage that remains uncertain. In the observed top quarter, the five extra correct calls came from selection, and the model's full-coverage picks did no better than gold. Model complexity and calibration affected some scores and which games met a fixed confidence requirement, without producing a clear winner on every metric. The strongest result is the decision decomposition: it tells us how context can change a call even when the winning side predicted on that particular match stays the same.
+
+\onecolumn
+\appendix
+\section{Figures and tables}
+Figures and tables are collected here so that the text of the report and the supporting evidence can be read separately.
+
+\begin{table}[H]
+\centering\small
+\resizebox{\textwidth}{!}{\input{../../tmp/pdfs/final-project/swaps.tex}}
+\caption{Test decision swaps. Column names give ranking / winner rule. The difference is complete model minus complete gold, in percentage points.}
+\label{tab:swaps}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\resizebox{\textwidth}{!}{\input{../../tmp/pdfs/final-project/models.tex}}
+\caption{Test comparison at full coverage, equal quarter coverage, and the same validation-selected confidence threshold. Calibration modes are raw and calibrated. The training-rate rule made no calls at the threshold.}
+\label{tab:models}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../../output/final-project/test/risk_coverage.pdf}
+\caption{Test error by coverage for the raw model families, fixed logistic reference and raw gold rule. Vertical guides mark 25\% and 50\% coverage.}
+\label{fig:risk}
+\end{figure}
+
+\clearpage
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\textwidth]{../../output/final-project/test/reliability.pdf}
+\caption{Test reliability with ten equal-width probability bins. Points summarize matches whose probabilities land in the same bin. Bin counts are provided in the result files.}
+\label{fig:cal}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\input{../../tmp/pdfs/final-project/ablation.tex}
+\caption{Training CV and validation sensitivity checks with fixed logistic regression. The final comparisons all use core plus objectives.}
+\label{tab:ablation}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\input{../../tmp/pdfs/final-project/bands.tex}
+\caption{Test gold-lead bands crossed with gold and XP agreement. There were no XP ties within these bands. One exact gold tie was excluded from this table.}
+\label{tab:bands}
+\end{table}
+
+\clearpage
+\begin{table}[H]
+\centering\small
+\resizebox{\textwidth}{!}{\input{../../tmp/pdfs/final-project/cases.tex}}
+\caption{Deterministically selected test examples. Differences are blue minus red; kills show blue--red. \(p_B\) is the fixed logistic blue-win probability.}
+\label{tab:cases}
+\end{table}
+
+\bibliography{references}
+\end{document}
