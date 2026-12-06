@@ -1,0 +1,323 @@
+{
+  "primary": "Fixed, uncalibrated core+objectives logistic minus raw gold at ceil(0.25*n) coverage",
+  "primary_cutoff_source": "25% chosen after inspecting the saved validation pilot; test remained reserved",
+  "dataset_sha256": "82b2e23279097c2dac616e966eb2911711c428d41b6382b4cdb15da4892f9ca6",
+  "split_sha256": "185799b0f4e55e517aef3ea948d7a7fbacfeb15caf110c25f1a882a8a0a5d160",
+  "versions": {
+    "python": "3.12.4",
+    "numpy": "2.0.2",
+    "pandas": "2.2.3",
+    "scipy": "1.15.1",
+    "scikit-learn": "1.6.1",
+    "torch": "2.15.0+cpu",
+    "joblib": "1.4.2"
+  },
+  "features": [
+    "gold",
+    "experience",
+    "level",
+    "lane_cs",
+    "jungle_cs",
+    "kills",
+    "assists",
+    "dragons",
+    "heralds"
+  ],
+  "seed": 42,
+  "coverage_points": [
+    0.25,
+    0.5,
+    1.0
+  ],
+  "bootstrap_pairs": 2000,
+  "tie_break": "Descending score then ascending gameId; raw gold calls red on an exact tie",
+  "probability_tie_break": "Probability >= 0.5 calls blue",
+  "threshold_rule": "Threshold is the 371st highest fixed-logistic confidence on validation, inclusive",
+  "threshold": 0.8572504885071734,
+  "gold_quartiles": [
+    758.0,
+    1563.0,
+    2741.0
+  ],
+  "grids": {
+    "logistic": [
+      {
+        "C": 0.01
+      },
+      {
+        "C": 0.1
+      },
+      {
+        "C": 1.0
+      },
+      {
+        "C": 10.0
+      }
+    ],
+    "forest": [
+      {
+        "max_depth": 6,
+        "min_samples_leaf": 20,
+        "max_features": "sqrt"
+      },
+      {
+        "max_depth": 6,
+        "min_samples_leaf": 20,
+        "max_features": 1.0
+      },
+      {
+        "max_depth": 10,
+        "min_samples_leaf": 10,
+        "max_features": "sqrt"
+      },
+      {
+        "max_depth": 10,
+        "min_samples_leaf": 10,
+        "max_features": 1.0
+      }
+    ],
+    "boosting": [
+      {
+        "max_leaf_nodes": 7,
+        "learning_rate": 0.03
+      },
+      {
+        "max_leaf_nodes": 7,
+        "learning_rate": 0.08
+      },
+      {
+        "max_leaf_nodes": 15,
+        "learning_rate": 0.03
+      },
+      {
+        "max_leaf_nodes": 15,
+        "learning_rate": 0.08
+      }
+    ],
+    "mlp": [
+      {
+        "dropout": 0.0,
+        "weight_decay": 0.0001
+      },
+      {
+        "dropout": 0.0,
+        "weight_decay": 0.01
+      },
+      {
+        "dropout": 0.15,
+        "weight_decay": 0.0001
+      },
+      {
+        "dropout": 0.15,
+        "weight_decay": 0.01
+      }
+    ]
+  },
+  "selected_and_calibrators": {
+    "logistic": {
+      "selected": {
+        "C": 10.0
+      },
+      "outer": [
+        {
+          "fold": 1,
+          "params": {
+            "C": 1.0
+          }
+        },
+        {
+          "fold": 2,
+          "params": {
+            "C": 0.1
+          }
+        },
+        {
+          "fold": 3,
+          "params": {
+            "C": 1.0
+          }
+        },
+        {
+          "fold": 4,
+          "params": {
+            "C": 0.1
+          }
+        },
+        {
+          "fold": 5,
+          "params": {
+            "C": 1.0
+          }
+        }
+      ],
+      "calibrator": {
+        "method": "temperature",
+        "scale": 0.9990867070169455,
+        "intercept": 0.0
+      }
+    },
+    "forest": {
+      "selected": {
+        "max_depth": 6,
+        "min_samples_leaf": 20,
+        "max_features": "sqrt"
+      },
+      "outer": [
+        {
+          "fold": 1,
+          "params": {
+            "max_depth": 6,
+            "min_samples_leaf": 20,
+            "max_features": "sqrt"
+          }
+        },
+        {
+          "fold": 2,
+          "params": {
+            "max_depth": 6,
+            "min_samples_leaf": 20,
+            "max_features": "sqrt"
+          }
+        },
+        {
+          "fold": 3,
+          "params": {
+            "max_depth": 6,
+            "min_samples_leaf": 20,
+            "max_features": "sqrt"
+          }
+        },
+        {
+          "fold": 4,
+          "params": {
+            "max_depth": 6,
+            "min_samples_leaf": 20,
+            "max_features": "sqrt"
+          }
+        },
+        {
+          "fold": 5,
+          "params": {
+            "max_depth": 6,
+            "min_samples_leaf": 20,
+            "max_features": "sqrt"
+          }
+        }
+      ],
+      "calibrator": {
+        "method": "sigmoid",
+        "scale": 1.0144250061386868,
+        "intercept": -0.0001672597943692452
+      }
+    },
+    "boosting": {
+      "selected": {
+        "max_leaf_nodes": 7,
+        "learning_rate": 0.03
+      },
+      "outer": [
+        {
+          "fold": 1,
+          "params": {
+            "max_leaf_nodes": 7,
+            "learning_rate": 0.03
+          }
+        },
+        {
+          "fold": 2,
+          "params": {
+            "max_leaf_nodes": 7,
+            "learning_rate": 0.03
+          }
+        },
+        {
+          "fold": 3,
+          "params": {
+            "max_leaf_nodes": 7,
+            "learning_rate": 0.03
+          }
+        },
+        {
+          "fold": 4,
+          "params": {
+            "max_leaf_nodes": 7,
+            "learning_rate": 0.03
+          }
+        },
+        {
+          "fold": 5,
+          "params": {
+            "max_leaf_nodes": 7,
+            "learning_rate": 0.03
+          }
+        }
+      ],
+      "calibrator": {
+        "method": "sigmoid",
+        "scale": 1.0263044884249466,
+        "intercept": 0.0017338182983376424
+      }
+    },
+    "mlp": {
+      "selected": {
+        "dropout": 0.15,
+        "weight_decay": 0.01
+      },
+      "outer": [
+        {
+          "fold": 1,
+          "params": {
+            "dropout": 0.15,
+            "weight_decay": 0.0001
+          }
+        },
+        {
+          "fold": 2,
+          "params": {
+            "dropout": 0.15,
+            "weight_decay": 0.01
+          }
+        },
+        {
+          "fold": 3,
+          "params": {
+            "dropout": 0.0,
+            "weight_decay": 0.01
+          }
+        },
+        {
+          "fold": 4,
+          "params": {
+            "dropout": 0.15,
+            "weight_decay": 0.01
+          }
+        },
+        {
+          "fold": 5,
+          "params": {
+            "dropout": 0.15,
+            "weight_decay": 0.01
+          }
+        }
+      ],
+      "calibrator": {
+        "method": "temperature",
+        "scale": 0.981658863907965,
+        "intercept": 0.0
+      }
+    }
+  },
+  "models_sha256": "66b019fb4457be1b6156823352c5f9d22154c8f481e8e1ff3ec5f6ade1d44a84",
+  "predictions_sha256": "f3e44f7dd7745195e659e3e2f44f25d96ff2d3022aaac113f42d51eef8ab635a",
+  "source_sha256": {
+    "final-report/data.py": "ce41ed391ef70a694885177fd0b209558801163a18f876acd3ec06cc8672330d",
+    "final-report/models.py": "2141935122f100ddacd3a58f4bc7705236ea39d46432a5cac8454eda97677ab3",
+    "final-report/develop.py": "0de118e079ea2d67ba44ac8ef7c0950289065ce748d18e01ce129d98375b4b94",
+    "final-report/analysis.py": "27825ac389cf30b1b23c06799a0190cedbd39bc6f5c87534905fb47a69987482",
+    "final-report/study.py": "f4fa80f8b45b93d320589f14fc4b607730fd8cec593667442267cff2bc7773b5",
+    "final-report/verify.py": "f0d3651ac4f7f6c82226c4e90f1c25d79d8778772ad23831524dbd867ddd719d",
+    "final-report/diagnostics.py": "a12f8a6de8fc53c29b4a573a18f6f99a6482276956c1a2e0aeb7b5397bc8fef4",
+    "final-report/requirements.txt": "164c163335b2fc655d5a6b9ad3157bab1ae62fc2e3e78d920b10375c4412f9c3",
+    "progress-report/code/run_experiments.py": "522ef7d81a30ff69f01500e76bc9dfdf13e4352eb4eed4acb5e16ca6827d88e6"
+  }
+}
