@@ -102,6 +102,15 @@ for key, title in case_titles.items():
 table("cases", "lrrrrrlll", ["Case", "Game ID", "Gold diff.", "XP diff.", "Kills", "$p_B$", "Gold",
                             "LR", "Won"], rows)
 
+cm = pd.read_csv(TEST / "fixed_lr_confusion.csv").set_index("actual")
+tn, fp = int(cm.loc[0, "0"]), int(cm.loc[0, "1"])
+fn, tp = int(cm.loc[1, "0"]), int(cm.loc[1, "1"])
+table("confusion", "lrrr", ["Actual outcome", "Pred. red", "Pred. blue", "Total"], [
+    ["Red win", f"{tn:,}", f"{fp:,}", f"{tn + fp:,}"],
+    ["Blue win", f"{fn:,}", f"{tp:,}", f"{fn + tp:,}"],
+    [r"\midrule Total", f"{tn + fn:,}", f"{fp + tp:,}", f"{tn + fp + fn + tp:,}"],
+])
+
 preds = pd.read_csv(TEST / "predictions.csv")
 g_only = preds[preds.gold_call_25 & ~preds.fixed_lr_call_25]
 m_only = preds[preds.fixed_lr_call_25 & ~preds.gold_call_25]
@@ -132,6 +141,10 @@ macros = {
     "ModelOnlyMeanGold": f"{m_only.gold_diff.abs().mean():,.0f}",
     "ModelOnlyMeanXP": f"{m_xp.mean():+,.0f}",
     "ModelOnlyDragonAhead": f"{int((m_dr > 0).sum())}",
+    "LRScale": f"{proto['selected_and_calibrators']['logistic']['calibrator']['scale']:.3f}",
+    "RFScale": f"{proto['selected_and_calibrators']['forest']['calibrator']['scale']:.3f}",
+    "GBScale": f"{proto['selected_and_calibrators']['boosting']['calibrator']['scale']:.3f}",
+    "MLPScale": f"{proto['selected_and_calibrators']['mlp']['calibrator']['scale']:.3f}",
 }
 (TARGET / "values.tex").write_text(
     "\n".join(f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in macros.items()) + "\n", encoding="utf-8")
