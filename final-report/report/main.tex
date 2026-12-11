@@ -13,8 +13,8 @@
 \input{../../tmp/pdfs/final-project/values.tex}
 
 \title{Which Ten-Minute Gold Leads Hold Up?\\Selective Win Prediction in League of Legends}
-\author{Krish Panchal, Savvy Liu, Peter Li \\
-\texttt{\{panchk5,liu1693,li227\}@mcmaster.ca} \\
+\author{Savvy Liu, Peter Li, Krish Panchal \\
+\texttt{\{liu1693,li227,panchk5\}@mcmaster.ca} \\
 CS/SE 4AL3, Group 27}
 
 \begin{document}
@@ -148,7 +148,7 @@ Several boundaries of this study stem from the dataset itself. All test results 
 Three data-driven extensions would address these errors more directly than adding synthetic scoreboards or deeper layers to the same nine counts: (1) multi-checkpoint timelines to distinguish expanding leads from shrinking ones, (2) champion and draft metadata to account for scaling differences behind identical ten-minute scoreboards, and (3) time-ordered splits across verified patches to test temporal generalization.
 
 \section{Team contributions and AI use}
-Savvy Liu contributed to the proposal, implemented the progress and final-study experiment pipeline, ran the validation and frozen test checks, and drafted and compiled the final report with AI assistance. Peter Li contributed to the proposal, reviewed the progress report and final project plan, audited the draft final report and packaging script against the course instructions and prior TA feedback, independently recomputed the headline test counts, AURC difference, overlap totals, and threshold accuracies from the saved outputs, and identified rubric gaps and a Section~5.2 wording discrepancy for revision. Krish Panchal contributed to the proposal and reviewed the progress report, dataset and feature framing, and final project plan before test execution.
+Savvy Liu contributed to the proposal, built the data-validation, feature-ablation, four-family training, nested out-of-fold calibration, selective-prediction, and error-analysis pipelines, executed the frozen validation and test evaluations, wrote the reproducibility verification and submission packaging scripts, and drafted, revised, and compiled the final report with AI assistance. Peter Li contributed to the proposal, reviewed the progress report and final project plan, audited the draft final report and packaging script against the course instructions and prior TA feedback, independently recomputed the headline test counts, AURC difference, overlap totals, and threshold accuracies from the saved outputs, and identified rubric gaps and a Section~5.2 wording discrepancy for revision. Krish Panchal contributed to the proposal and reviewed the progress report, dataset and feature framing, and final project plan before test execution.
 
 We used OpenAI Codex and Google Antigravity during the project. OpenAI Codex assisted with implementation, validation checks, planning, interpretation, and report drafting across 28 tracked prompts (23 recorded in the progress report and 5 visible final-stage prompts covering the final plan, model scope, implementation, and execution). Google Antigravity assisted with reviewing the final project plan, drafting an alternative revision plan for comparison, auditing the executed code and draft report, and polishing the final report tables and prose across approximately 12 prompts. Using the course proxy of 4.32 g CO$_2$ per query for both tools, these roughly 40 prompts correspond to about 172.8 g CO$_2$ (0.173 kg): 121.0 g for Codex and 51.8 g for Google Antigravity. Hosted inference hardware, region, and compute time were unavailable, so this is a rough proxy rather than a direct measurement; local training runtime is recorded separately and is not used as a substitute for hosted inference emissions.
 
